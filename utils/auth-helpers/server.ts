@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getURL, getErrorRedirect, getStatusRedirect } from 'utils/helpers';
 import { getAuthTypes } from 'utils/auth-helpers/settings';
+import { CSRF_COOKIE_NAME, CSRF_FORM_FIELD } from './client';
 
 function isValidEmail(email: string) {
   var regex = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,6}$/;
@@ -15,7 +16,40 @@ export async function redirectToPath(path: string) {
   return redirect(path);
 }
 
+function validateCSRFToken(formData: FormData): {
+  valid: boolean;
+  error?: string;
+} {
+  const cookieStore = cookies();
+  const cookieToken = cookieStore.get(CSRF_COOKIE_NAME)?.value;
+  const formToken = formData.get(CSRF_FORM_FIELD) as string | null;
+
+  if (!cookieToken || !formToken) {
+    return { valid: false, error: 'CSRF token missing' };
+  }
+
+  if (cookieToken !== formToken) {
+    return { valid: false, error: 'CSRF token mismatch' };
+  }
+
+  return { valid: true };
+}
+
+function getCSRFErrorRedirect(path: string): string {
+  return getErrorRedirect(
+    path,
+    'Security Error',
+    'Invalid request. Please try again.'
+  );
+}
+
 export async function SignOut(formData: FormData) {
+  const csrfValidation = validateCSRFToken(formData);
+  if (!csrfValidation.valid) {
+    const pathName = String(formData.get('pathName')).trim();
+    return getCSRFErrorRedirect(pathName || '/');
+  }
+
   const pathName = String(formData.get('pathName')).trim();
 
   const supabase = createClient();
@@ -33,6 +67,11 @@ export async function SignOut(formData: FormData) {
 }
 
 export async function signInWithEmail(formData: FormData) {
+  const csrfValidation = validateCSRFToken(formData);
+  if (!csrfValidation.valid) {
+    return getCSRFErrorRedirect('/signin/email_signin');
+  }
+
   const cookieStore = cookies();
   const callbackURL = getURL('/auth/callback');
 
@@ -87,6 +126,11 @@ export async function signInWithEmail(formData: FormData) {
 }
 
 export async function requestPasswordUpdate(formData: FormData) {
+  const csrfValidation = validateCSRFToken(formData);
+  if (!csrfValidation.valid) {
+    return getCSRFErrorRedirect('/signin/forgot_password');
+  }
+
   const callbackURL = getURL('/auth/reset_password');
 
   // Get form data
@@ -132,6 +176,11 @@ export async function requestPasswordUpdate(formData: FormData) {
 }
 
 export async function signInWithPassword(formData: FormData) {
+  const csrfValidation = validateCSRFToken(formData);
+  if (!csrfValidation.valid) {
+    return getCSRFErrorRedirect('/signin/password_signin');
+  }
+
   const cookieStore = cookies();
   const email = String(formData.get('email')).trim();
   const password = String(formData.get('password')).trim();
@@ -164,6 +213,11 @@ export async function signInWithPassword(formData: FormData) {
 }
 
 export async function signUp(formData: FormData) {
+  const csrfValidation = validateCSRFToken(formData);
+  if (!csrfValidation.valid) {
+    return getCSRFErrorRedirect('/signin/signup');
+  }
+
   const callbackURL = getURL('/auth/callback');
 
   const email = String(formData.get('email')).trim();
@@ -223,6 +277,11 @@ export async function signUp(formData: FormData) {
 }
 
 export async function updatePassword(formData: FormData) {
+  const csrfValidation = validateCSRFToken(formData);
+  if (!csrfValidation.valid) {
+    return getCSRFErrorRedirect('/signin/update_password');
+  }
+
   const password = String(formData.get('password')).trim();
   const passwordConfirm = String(formData.get('passwordConfirm')).trim();
   let redirectPath: string;
@@ -265,6 +324,11 @@ export async function updatePassword(formData: FormData) {
 }
 
 export async function updateEmail(formData: FormData) {
+  const csrfValidation = validateCSRFToken(formData);
+  if (!csrfValidation.valid) {
+    return getCSRFErrorRedirect('/account');
+  }
+
   // Get form data
   const newEmail = String(formData.get('newEmail')).trim();
 
@@ -306,6 +370,11 @@ export async function updateEmail(formData: FormData) {
 }
 
 export async function updateName(formData: FormData) {
+  const csrfValidation = validateCSRFToken(formData);
+  if (!csrfValidation.valid) {
+    return getCSRFErrorRedirect('/account');
+  }
+
   // Get form data
   const fullName = String(formData.get('fullName')).trim();
 
